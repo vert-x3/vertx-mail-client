@@ -97,11 +97,11 @@ public class MailMessage {
    */
   public MailMessage(JsonObject json) {
     Objects.requireNonNull(json);
-    bounceAddress = json.getString("bounceAddress");
-    from = json.getString("from");
-    to = Utils.getKeyAsStringOrList(json, "to");
-    cc = Utils.getKeyAsStringOrList(json, "cc");
-    bcc = Utils.getKeyAsStringOrList(json, "bcc");
+    bounceAddress = Utils.validateLineCharacters(json.getString("bounceAddress"), "bounce address");
+    from = Utils.validateLineCharacters(json.getString("from"), "from address");
+    setTo(Utils.getKeyAsStringOrList(json, "to"));
+    setCc(Utils.getKeyAsStringOrList(json, "cc"));
+    setBcc(Utils.getKeyAsStringOrList(json, "bcc"));
     subject = Utils.validateLineCharacters(json.getString("subject"), "subject");
     text = json.getString("text");
     html = json.getString("html");
@@ -166,7 +166,7 @@ public class MailMessage {
    * @return this to be able to use it fluently
    */
   public MailMessage setBounceAddress(String bounceAddress) {
-    this.bounceAddress = bounceAddress;
+    this.bounceAddress = Utils.validateLineCharacters(bounceAddress, "bounce address");
     return this;
   }
 
@@ -186,7 +186,7 @@ public class MailMessage {
    * @return this to be able to use it fluently
    */
   public MailMessage setFrom(String from) {
-    this.from = from;
+    this.from = Utils.validateLineCharacters(from, "from address");
     return this;
   }
 
@@ -206,6 +206,11 @@ public class MailMessage {
    * @return this to be able to use it fluently
    */
   public MailMessage setTo(List<String> to) {
+    if (to != null) {
+      for (String addr : to) {
+        Utils.validateLineCharacters(addr, "to address");
+      }
+    }
     this.to = to;
     return this;
   }
@@ -218,7 +223,7 @@ public class MailMessage {
    */
   @GenIgnore
   public MailMessage setTo(String to) {
-    this.to = Utils.asList(to);
+    this.to = Utils.asList(Utils.validateLineCharacters(to, "to address"));
     return this;
   }
 
@@ -238,6 +243,11 @@ public class MailMessage {
    * @return this to be able to use it fluently
    */
   public MailMessage setCc(List<String> cc) {
+    if (cc != null) {
+      for (String addr : cc) {
+        Utils.validateLineCharacters(addr, "cc address");
+      }
+    }
     this.cc = cc;
     return this;
   }
@@ -250,7 +260,7 @@ public class MailMessage {
    */
   @GenIgnore
   public MailMessage setCc(String cc) {
-    this.cc = Utils.asList(cc);
+    this.cc = Utils.asList(Utils.validateLineCharacters(cc, "cc address"));
     return this;
   }
 
@@ -270,6 +280,11 @@ public class MailMessage {
    * @return this to be able to use it fluently
    */
   public MailMessage setBcc(List<String> bcc) {
+    if (bcc != null) {
+      for (String addr : bcc) {
+        Utils.validateLineCharacters(addr, "bcc address");
+      }
+    }
     this.bcc = bcc;
     return this;
   }
@@ -282,7 +297,7 @@ public class MailMessage {
    */
   @GenIgnore
   public MailMessage setBcc(String bcc) {
-    this.bcc = Utils.asList(bcc);
+    this.bcc = Utils.asList(Utils.validateLineCharacters(bcc, "bcc address"));
     return this;
   }
 

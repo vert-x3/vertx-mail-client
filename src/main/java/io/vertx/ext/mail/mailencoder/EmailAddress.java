@@ -16,6 +16,8 @@
 
 package io.vertx.ext.mail.mailencoder;
 
+import io.vertx.ext.mail.impl.Utils;
+
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -49,6 +51,7 @@ public class EmailAddress {
    * @throws IllegalArgumentException if an address is not valid
    */
   public EmailAddress(String fullAddress) {
+    Utils.validateLineCharacters(fullAddress, "email address");
     if (fullAddress.contains("<")) {
       Matcher matcher = PATTERN_EMAIL_ANGLE.matcher(fullAddress);
       if (matcher.matches()) {
