@@ -22,6 +22,8 @@ import io.vertx.ext.mail.MailMessage;
 import io.vertx.ext.mail.mailencoder.Utils;
 import org.junit.Test;
 
+import java.util.Collections;
+
 import static org.junit.Assert.assertTrue;
 
 /**
@@ -204,5 +206,63 @@ public class CRLFInjectionTest {
   @Test
   public void testMustEncodeCarriageReturn() {
     assertTrue("CR (char 13) must be encoded", Utils.mustEncode('\r'));
+  }
+
+  // --- Address display name injection
+
+  @Test(expected = IllegalArgumentException.class)
+  public void testSetToRejectsLFInDisplayName() {
+    new MailMessage().setTo("Victim\nBcc: attacker@evil.com <b@example.com>");
+  }
+
+  @Test(expected = IllegalArgumentException.class)
+  public void testSetToRejectsCRInDisplayName() {
+    new MailMessage().setTo("Victim\rBcc: attacker@evil.com <b@example.com>");
+  }
+
+  @Test(expected = IllegalArgumentException.class)
+  public void testSetFromRejectsLFInDisplayName() {
+    new MailMessage().setFrom("Evil\nBcc: attacker@evil.com <a@example.com>");
+  }
+
+  @Test(expected = IllegalArgumentException.class)
+  public void testSetCcRejectsLFInDisplayName() {
+    new MailMessage().setCc("Victim\nBcc: attacker@evil.com <c@example.com>");
+  }
+
+  @Test(expected = IllegalArgumentException.class)
+  public void testSetBccRejectsLFInDisplayName() {
+    new MailMessage().setBcc("Victim\nBcc: attacker@evil.com <c@example.com>");
+  }
+
+  @Test(expected = IllegalArgumentException.class)
+  public void testSetBounceAddressRejectsLFInDisplayName() {
+    new MailMessage().setBounceAddress("Evil\nBcc: attacker@evil.com <a@example.com>");
+  }
+
+  @Test(expected = IllegalArgumentException.class)
+  public void testSetToListRejectsLFInDisplayName() {
+    new MailMessage().setTo(Collections.singletonList("Victim\nBcc: attacker@evil.com <b@example.com>"));
+  }
+
+  @Test(expected = IllegalArgumentException.class)
+  public void testSetCcListRejectsLFInDisplayName() {
+    new MailMessage().setCc(Collections.singletonList("Victim\nBcc: attacker@evil.com <b@example.com>"));
+  }
+
+  @Test(expected = IllegalArgumentException.class)
+  public void testSetBccListRejectsLFInDisplayName() {
+    new MailMessage().setBcc(Collections.singletonList("Victim\nBcc: attacker@evil.com <b@example.com>"));
+  }
+
+  @Test(expected = IllegalArgumentException.class)
+  public void testSetToRejectsBlankLineInjection() {
+    new MailMessage().setTo("V\nX-Injected: 1\n\nSMUGGLED BODY <b@example.com>");
+  }
+
+  @Test(expected = IllegalArgumentException.class)
+  public void testSetToRejectsDotLineInjection() {
+    new MailMessage().setTo(
+      "V\n.\nMAIL FROM: attacker@evil.com\nRCPT TO: victim2@example.com\nDATA\nSubject: smuggled\n\nhi\n. <b@example.com>");
   }
 }
