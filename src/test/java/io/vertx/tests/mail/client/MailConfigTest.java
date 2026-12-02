@@ -24,6 +24,7 @@ import org.junit.Assert;
 import org.junit.Ignore;
 import org.junit.Test;
 
+import java.time.Duration;
 import java.util.Arrays;
 import java.util.LinkedHashSet;
 import java.util.Set;
@@ -240,6 +241,29 @@ public class MailConfigTest {
   @Test(expected = IllegalArgumentException.class)
   public void testMaxPoolSizeIllegal() {
     new MailConfig().setMaxPoolSize(0);
+  }
+
+  @Test
+  public void testRefreshPeriod() {
+    MailConfig mailConfig = new MailConfig();
+    assertEquals(MailConfig.DEFAULT_REFRESH_PERIOD, mailConfig.getRefreshPeriod());
+    mailConfig.setRefreshPeriod(Duration.ofSeconds(1));
+    assertEquals(Duration.ofSeconds(1), mailConfig.getRefreshPeriod());
+  }
+
+  @Test(expected = IllegalArgumentException.class)
+  public void testRefreshPeriodNull() {
+    new MailConfig().setRefreshPeriod(null);
+  }
+
+  @Test(expected = IllegalArgumentException.class)
+  public void testRefreshPeriodZero() {
+    new MailConfig().setRefreshPeriod(Duration.ZERO);
+  }
+
+  @Test(expected = IllegalArgumentException.class)
+  public void testRefreshPeriodNegative() {
+    new MailConfig().setRefreshPeriod(Duration.ofMillis(-1));
   }
 
   @Test

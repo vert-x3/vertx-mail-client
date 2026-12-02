@@ -16,15 +16,20 @@
 package io.vertx.ext.mail.impl;
 
 import io.vertx.core.Future;
+import io.vertx.core.Promise;
 import io.vertx.core.internal.ContextInternal;
 import io.vertx.core.net.NetClient;
 import io.vertx.core.internal.pool.ConnectResult;
+import io.vertx.core.internal.pool.DefaultConnectionPool;
 import io.vertx.core.internal.pool.Lease;
 import io.vertx.core.internal.pool.ConnectionPool;
 import io.vertx.core.internal.pool.PoolConnector;
+import io.vertx.core.internal.pool.PoolWaiter;
 import io.vertx.ext.mail.MailConfig;
 
+import java.time.Duration;
 import java.util.List;
+import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -36,6 +41,13 @@ import java.util.concurrent.atomic.AtomicReference;
  */
 class SMTPEndPoint implements PoolConnector<SMTPConnection> {
 
+  private static final TimeoutException ACQUIRE_TIMEOUT_EXCEPTION = new TimeoutException("Timeout waiting for connection") {
+    @Override
+    public synchronized Throwable fillInStackTrace() {
+      return this;
+    }
+  };
+
   private final NetClient netClient;
   private final MailConfig config;
   private final ConnectionPool<SMTPConnection> pool;
@@ -45,7 +57,10 @@ class SMTPEndPoint implements PoolConnector<SMTPConnection> {
     int maxSockets = config.getMaxPoolSize();
     this.config = config;
     this.netClient = netClient;
-    this.pool = ConnectionPool.pool(this, new int[] {maxSockets}, -1);
+    this.pool = DefaultConnectionPool.builder(this)
+      .withMaxSizes(new int[]{maxSockets})
+      .withConnectionChecker(SMTPConnection::isValid)
+      .build();
     this.endPoint = endPoint;
   }
 
@@ -56,11 +71,23 @@ class SMTPEndPoint implements PoolConnector<SMTPConnection> {
     } else {
       eventLoopContext = ctx.owner().contextBuilder().withEventLoop(ctx.nettyEventLoop()).withWorkerPool(ctx.workerPool()).build();
     }
-    return eventLoopContext.future(p -> pool.acquire(eventLoopContext, 0, p));
+    Promise<Lease<SMTPConnection>> promise = eventLoopContext.promise();
+    // The pool settles an acquisition exactly once: either it delivers the outcome to the promise,
+    // or it times out the waiter and signals the listener
+    PoolWaiter.Listener<SMTPConnection> listener = new PoolWaiter.Listener<SMTPConnection>() {
+      @Override
+      public void onDequeue(PoolWaiter<SMTPConnection> waiter, boolean timedOut) {
+        if (timedOut) {
+          promise.fail(ACQUIRE_TIMEOUT_EXCEPTION);
+        }
+      }
+    };
+    pool.acquire(eventLoopContext, listener, 0, timeout > 0 ? Duration.ofMillis(timeout) : null, promise);
+    return promise.future();
   }
 
-  Future<List<SMTPConnection>> checkExpired2() {
-    return Future.future(p -> pool.evict(conn -> !conn.isValid(), p));
+  void refresh() {
+    pool.refresh();
   }
 
   private final AtomicInteger refCount = new AtomicInteger();
@@ -84,9 +111,14 @@ class SMTPEndPoint implements PoolConnector<SMTPConnection> {
     return Future.future(p -> pool.close(p));
   }
 
-  @Override
   public boolean isValid(SMTPConnection connection) {
-    return connection.isValid();
+    // The pool uses the connection checker predicate passed at build time instead
+    throw new UnsupportedOperationException();
+  }
+
+  @Override
+  public void close(SMTPConnection connection) {
+    connection.quitCloseConnection();
   }
 
   int size() {

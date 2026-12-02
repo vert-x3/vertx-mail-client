@@ -31,6 +31,7 @@ import io.vertx.ext.mail.StartTLSOptions;
 import io.vertx.ext.mail.impl.sasl.AuthOperationFactory;
 
 import java.io.IOException;
+import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
@@ -49,6 +50,8 @@ public class SMTPConnectionPool {
   private final NetClient netClient;
   private final MailConfig config;
   private final Supplier<Future<UsernamePasswordCredentials>> credentialsSupplier;
+
+  private final long refreshPeriod;
 
   private boolean closed = false;
   private final AtomicReference<SMTPEndPoint> endPoint = new AtomicReference<>();
@@ -75,21 +78,20 @@ public class SMTPConnectionPool {
     netClient = vertx.createNetClient(config);
     this.prng = new PRNG(vertx);
     this.authOperationFactory = new AuthOperationFactory(prng);
-    if (config.getPoolCleanerPeriod() > 0 && config.isKeepAlive() && config.getKeepAliveTimeout() > 0) {
-      timerID = vertx.setTimer(poolCleanTimeout(config), this::checkExpired);
+    Duration refreshPeriod = config.getRefreshPeriod();
+    this.refreshPeriod = refreshPeriod != null ? refreshPeriod.toMillis() : 0;
+    // The periodic refresh performs all the pool maintenance tasks: it reaps the expired connections
+    // and times out the expired connection waiters
+    if (this.refreshPeriod > 0) {
+      timerID = vertx.setTimer(this.refreshPeriod, this::refresh);
     }
   }
 
-  private static long poolCleanTimeout(MailConfig config) {
-    return config.getPoolCleanerPeriodUnit().toMillis(config.getPoolCleanerPeriod());
-  }
-
-  private void checkExpired(long timer) {
-    getSMTPEndPoint().checkExpired2()
-      .onSuccess(conns -> conns.forEach(SMTPConnection::quitCloseConnection));
+  private void refresh(long timer) {
+    getSMTPEndPoint().refresh();
     synchronized (this) {
       if (!closed) {
-        timerID = vertx.setTimer(poolCleanTimeout(config), this::checkExpired);
+        timerID = vertx.setTimer(refreshPeriod, this::refresh);
       }
     }
   }

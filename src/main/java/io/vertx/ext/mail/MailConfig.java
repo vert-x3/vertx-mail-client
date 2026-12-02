@@ -27,6 +27,7 @@ import io.vertx.core.net.ProxyOptions;
 import io.vertx.core.net.SSLEngineOptions;
 import io.vertx.core.net.TrustOptions;
 
+import java.time.Duration;
 import java.util.*;
 import java.util.concurrent.TimeUnit;
 import java.util.regex.Pattern;
@@ -57,9 +58,19 @@ public class MailConfig extends NetClientOptions {
 
   /**
    * Default pool cleaner period = 1000 ms (1 second)
+   *
+   * @deprecated the pool cleaner period is unused, superseded by {@link #DEFAULT_REFRESH_PERIOD}
    */
+  @Deprecated
   public static final int DEFAULT_POOL_CLEANER_PERIOD = 1000;
+
+  @Deprecated
   public static final TimeUnit DEFAULT_POOL_CLEANER_PERIOD_TIMEOUT_UNIT = TimeUnit.MILLISECONDS;
+
+  /**
+   * Default pool refresh period = 100 ms
+   */
+  public static final Duration DEFAULT_REFRESH_PERIOD = Duration.ofMillis(100);
 
   /**
    * The default keep alive timeout for SMTP connection = 5 minutes
@@ -86,6 +97,7 @@ public class MailConfig extends NetClientOptions {
   private boolean multiPartOnly = DEFAULT_MULTI_PART_ONLY;
   private int poolCleanerPeriod = DEFAULT_POOL_CLEANER_PERIOD;
   private TimeUnit poolCleanerPeriodUnit = DEFAULT_POOL_CLEANER_PERIOD_TIMEOUT_UNIT;
+  private Duration refreshPeriod = DEFAULT_REFRESH_PERIOD;
   private int keepAliveTimeout = DEFAULT_KEEP_ALIVE_TIMEOUT;
   private TimeUnit keepAliveTimeoutUnit = DEFAULT_KEEP_ALIVE_TIMEOUT_UNIT;
   private String ntDomain;
@@ -166,6 +178,7 @@ public class MailConfig extends NetClientOptions {
     multiPartOnly = other.multiPartOnly;
     poolCleanerPeriod = other.poolCleanerPeriod;
     poolCleanerPeriodUnit =  other.poolCleanerPeriodUnit;
+    refreshPeriod = other.refreshPeriod;
     keepAliveTimeout = other.keepAliveTimeout;
     keepAliveTimeoutUnit = other.keepAliveTimeoutUnit;
     ntDomain = other.ntDomain;
@@ -227,6 +240,10 @@ public class MailConfig extends NetClientOptions {
     pipelining = config.getBoolean("pipelining", DEFAULT_ENABLE_PIPELINING);
     multiPartOnly = config.getBoolean("multiPartOnly", DEFAULT_MULTI_PART_ONLY);
     poolCleanerPeriod = config.getInteger("poolCleanerPeriod", DEFAULT_POOL_CLEANER_PERIOD);
+    Object refreshP = config.getValue("refreshPeriod");
+    if (refreshP instanceof Number) {
+      refreshPeriod = Duration.ofMillis(((Number) refreshP).longValue());
+    }
     keepAliveTimeout = config.getInteger("keepAliveTimeout", DEFAULT_KEEP_ALIVE_TIMEOUT);
     Object keepAliveTU = config.getValue("keepAliveTimeoutUnit");
     if (keepAliveTU instanceof String) {
@@ -876,20 +893,50 @@ public class MailConfig extends NetClientOptions {
 
   /**
    * @return the connection pool cleaner period in ms.
+   *
+   * @deprecated the pool cleaner period is unused, superseded by {@link #getRefreshPeriod()}
    */
+  @Deprecated
   public int getPoolCleanerPeriod() {
     return poolCleanerPeriod;
   }
 
   /**
-   * Set the connection pool cleaner period, defaults in milli seconds, a non positive value disables expiration checks and connections
-   * will remain in the pool until they are closed.
+   * Set the connection pool cleaner period, defaults in milli seconds.
    *
    * @param poolCleanerPeriod the pool cleaner period
    * @return a reference to this, so the API can be used fluently
+   *
+   * @deprecated the pool cleaner period is unused, superseded by {@link #setRefreshPeriod(Duration)}
    */
+  @Deprecated
   public MailConfig setPoolCleanerPeriod(int poolCleanerPeriod) {
     this.poolCleanerPeriod = poolCleanerPeriod;
+    return this;
+  }
+
+  /**
+   * @return the connection pool refresh period
+   */
+  public Duration getRefreshPeriod() {
+    return refreshPeriod;
+  }
+
+  /**
+   * Set the connection pool refresh period, the period must be positive.
+   * <p/>
+   * The pool is refreshed periodically to perform its maintenance tasks: connections that exceeded their keep alive
+   * timeout are closed and expired connection acquisitions are timed out. The refresh period bounds the resolution
+   * of the connect timeout.
+   *
+   * @param refreshPeriod the pool refresh period
+   * @return a reference to this, so the API can be used fluently
+   */
+  public MailConfig setRefreshPeriod(Duration refreshPeriod) {
+    if (refreshPeriod == null || refreshPeriod.isZero() || refreshPeriod.isNegative()) {
+      throw new IllegalArgumentException("refreshPeriod must be > 0");
+    }
+    this.refreshPeriod = refreshPeriod;
     return this;
   }
 
@@ -922,7 +969,10 @@ public class MailConfig extends NetClientOptions {
    * Gets the {@code TimeUnit} of pool cleaning period. Defaults to {@link TimeUnit#MILLISECONDS}
    *
    * @return the {@code TimeUnit} of the pool cleaning period.
+   *
+   * @deprecated the pool cleaner period is unused, superseded by {@link #getRefreshPeriod()}
    */
+  @Deprecated
   public TimeUnit getPoolCleanerPeriodUnit() {
     return poolCleanerPeriodUnit;
   }
@@ -932,7 +982,10 @@ public class MailConfig extends NetClientOptions {
    *
    * @param poolCleanerPeriodUnit the {@code TimeUnit} of the pool cleaning period.
    * @return a reference to this, so the API can be used fluently
+   *
+   * @deprecated the pool cleaner period is unused, superseded by {@link #setRefreshPeriod(Duration)}
    */
+  @Deprecated
   public MailConfig setPoolCleanerPeriodUnit(TimeUnit poolCleanerPeriodUnit) {
     this.poolCleanerPeriodUnit = poolCleanerPeriodUnit;
     return this;
@@ -1073,6 +1126,9 @@ public class MailConfig extends NetClientOptions {
     json.put("pipelining", pipelining);
     json.put("multiFormatOnly", multiPartOnly);
     json.put("poolCleanerPeriod", poolCleanerPeriod);
+    if (refreshPeriod != null) {
+      json.put("refreshPeriod", refreshPeriod.toMillis());
+    }
     json.put("keepAliveTimeout", keepAliveTimeout);
     json.put("poolCleanerPeriodUnit", poolCleanerPeriodUnit.name());
     json.put("keepAliveTimeoutUnit", keepAliveTimeoutUnit.name());
@@ -1090,7 +1146,7 @@ public class MailConfig extends NetClientOptions {
   private List<Object> getList() {
     return Arrays.asList(hostname, port, starttls, login, username, password, authMethods, ownHostname, maxPoolSize,
       keepAlive, allowRcptErrors, disableEsmtp, userAgent, enableDKIM, dkimSignOptions, pipelining, multiPartOnly,
-      poolCleanerPeriod, keepAliveTimeout, poolCleanerPeriodUnit, keepAliveTimeoutUnit, ntDomain, workstation, maxMailsPerConnection);
+      poolCleanerPeriod, refreshPeriod, keepAliveTimeout, poolCleanerPeriodUnit, keepAliveTimeoutUnit, ntDomain, workstation, maxMailsPerConnection);
   }
 
   /*

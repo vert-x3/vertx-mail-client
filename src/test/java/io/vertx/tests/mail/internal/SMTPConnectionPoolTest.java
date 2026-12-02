@@ -26,6 +26,8 @@ import io.vertx.ext.unit.Async;
 import io.vertx.ext.unit.TestContext;
 import io.vertx.ext.unit.junit.VertxUnitRunner;
 
+import java.time.Duration;
+import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import org.junit.Ignore;
@@ -449,5 +451,75 @@ public class SMTPConnectionPoolTest extends SMTPTestWiser {
         testContext.fail(result.cause());
       }
     });
+  }
+
+  /**
+   * test that an idle connection that exceeded its keep alive timeout is proactively evicted and closed
+   * by the periodic pool refresh, without any pool activity
+   */
+  @Test
+  public final void testExpiredConnectionIsEvictedByRefresh(TestContext testContext) {
+    final MailConfig config = configNoSSL().setKeepAliveTimeout(1);
+    Async async = testContext.async();
+    SMTPConnectionPool pool = new SMTPConnectionPool(vertx, config);
+    pool.getConnection("hostname").onComplete(testContext.asyncAssertSuccess(conn -> {
+      conn.returnToPool().onComplete(testContext.asyncAssertSuccess(v -> {
+        testContext.assertEquals(1, pool.connCount());
+        vertx.setTimer(2000, t -> {
+          testContext.assertEquals(0, pool.connCount());
+          testContext.assertTrue(conn.isClosed(), "connection was not closed");
+          pool.doClose().onComplete(v2 -> async.complete());
+        });
+      }));
+    }));
+  }
+
+  /**
+   * test that an expired connection is never served: the pool checks the pooled connections with the connection
+   * checker before serving demand and evicts them, even when no refresh happened yet
+   */
+  @Test
+  public final void testExpiredConnectionIsNotServed(TestContext testContext) {
+    final MailConfig config = configNoSSL().setKeepAliveTimeout(1).setRefreshPeriod(Duration.ofMinutes(10));
+    Async async = testContext.async();
+    SMTPConnectionPool pool = new SMTPConnectionPool(vertx, config);
+    pool.getConnection("hostname").onComplete(testContext.asyncAssertSuccess(conn -> {
+      conn.returnToPool().onComplete(testContext.asyncAssertSuccess(v -> {
+        vertx.setTimer(1500, t -> {
+          // no refresh happened yet: the expired connection is still pooled
+          testContext.assertEquals(1, pool.connCount());
+          pool.getConnection("hostname").onComplete(testContext.asyncAssertSuccess(conn2 -> {
+            testContext.assertTrue(conn2 != conn, "got the expired connection");
+            conn2.returnToPool().onComplete(testContext.asyncAssertSuccess(v2 ->
+              pool.doClose().onComplete(v3 -> async.complete())));
+          }));
+        });
+      }));
+    }));
+  }
+
+  /**
+   * test that an acquisition that waited longer than the connect timeout fails and leaves the wait queue,
+   * so that later acquisitions can be served
+   */
+  @Test
+  public final void testGetConnectionTimeoutLeavesWaitQueue(TestContext testContext) {
+    final MailConfig config = configNoSSL().setMaxPoolSize(1);
+    config.setConnectTimeout(500);
+    Async async = testContext.async();
+    SMTPConnectionPool pool = new SMTPConnectionPool(vertx, config);
+    pool.getConnection("hostname").onComplete(testContext.asyncAssertSuccess(conn -> {
+      // the pool is full, the second acquisition times out while waiting
+      pool.getConnection("hostname").onComplete(testContext.asyncAssertFailure(cause -> {
+        testContext.assertTrue(cause instanceof TimeoutException, "expected a timeout, got " + cause);
+        // the timed out waiter left the wait queue, returning the connection serves new acquisitions
+        conn.returnToPool().onComplete(testContext.asyncAssertSuccess(v -> {
+          pool.getConnection("hostname").onComplete(testContext.asyncAssertSuccess(conn2 -> {
+            conn2.returnToPool().onComplete(testContext.asyncAssertSuccess(v2 ->
+              pool.doClose().onComplete(testContext.asyncAssertSuccess(v3 -> async.complete()))));
+          }));
+        }));
+      }));
+    }));
   }
 }
