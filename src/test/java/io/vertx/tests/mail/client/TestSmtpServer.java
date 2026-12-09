@@ -27,7 +27,6 @@ import io.vertx.core.net.NetSocket;
 import io.vertx.core.parsetools.RecordParser;
 
 import java.util.Locale;
-import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -170,13 +169,9 @@ public class TestSmtpServer {
         }));
       }
     });
-    CountDownLatch latch = new CountDownLatch(1);
-    netServer.listen().onComplete(r -> latch.countDown());
-    try {
-      latch.await();
-    } catch (InterruptedException e) {
-      log.error("interrupted while waiting for countdown latch", e);
-    }
+    // a failure here (a port conflict, typically) must not be swallowed: the tests would then run
+    // against a server that is not listening and fail in confusing ways
+    netServer.listen().await();
   }
 
   private void writeResponses(NetSocket socket, String[] responses) {
@@ -231,14 +226,11 @@ public class TestSmtpServer {
   // i.e. we are synchronous
   public void stop() {
     if (netServer != null) {
-      CountDownLatch latch = new CountDownLatch(1);
-      netServer.close().onComplete(v -> latch.countDown());
       try {
-        latch.await();
-      } catch (InterruptedException e) {
-        log.error("interrupted while waiting for countdown latch", e);
+        netServer.close().await();
+      } finally {
+        netServer = null;
       }
-      netServer = null;
     }
   }
 
