@@ -19,10 +19,10 @@ package io.vertx.tests.mail.internal;
 import io.vertx.core.internal.logging.Logger;
 import io.vertx.core.internal.logging.LoggerFactory;
 import io.vertx.ext.mail.impl.MailClientImpl;
-import io.vertx.tests.mail.client.SMTPTestWiser;
 import io.vertx.ext.unit.Async;
 import io.vertx.ext.unit.TestContext;
 import io.vertx.ext.unit.junit.VertxUnitRunner;
+import io.vertx.tests.mail.client.SMTPTestWiser;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 
@@ -49,30 +49,34 @@ public class MailClientImpl2Test extends SMTPTestWiser {
 
     testContext.assertEquals(0, mailClient.getConnectionPool().connCount());
 
-    mailClient.sendMail(largeMessage()).onComplete(result -> {
-      log.info("mail finished");
-      if (result.succeeded()) {
-        log.info(result.result().toString());
-        vertx.setTimer(1000, v -> {
-          testContext.assertEquals(0, mailClient.getConnectionPool().connCount());
-          async.complete();
-        });
-      } else {
-        log.warn("got exception", result.cause());
-        testContext.fail(result.cause());
-      }
-    });
-    // wait a short while to allow the mail send to start
-    // otherwise we shut down the connection pool before sending even starts
-    vertx.setTimer(100, v1 -> {
+    mailClient.sendMail(exampleMessage()).onComplete(testContext.asyncAssertSuccess(first -> {
       testContext.assertEquals(1, mailClient.getConnectionPool().connCount());
-      log.info("closing mail service");
-      mailClient.close().onComplete(testContext.asyncAssertSuccess());
-      // after using new connection pool, pool.close() will reset size to 0 directly
-      // but it won't close the SMTPConnections before current mail transaction is finished.
-      // it can be tested that the sendMail still succeeds.
-      testContext.assertEquals(0, mailClient.getConnectionPool().connCount());
-      async2.complete();
-    });
+
+      mailClient.sendMail(largeMessage()).onComplete(result -> {
+        log.info("mail finished");
+        if (result.succeeded()) {
+          log.info(result.result().toString());
+          vertx.setTimer(1000, v -> {
+            testContext.assertEquals(0, mailClient.getConnectionPool().connCount());
+            async.complete();
+          });
+        } else {
+          log.warn("got exception", result.cause());
+          testContext.fail(result.cause());
+        }
+      });
+      // wait a short while to allow the mail send to start
+      // otherwise we shut down the connection pool before sending even starts
+      vertx.setTimer(100, v1 -> {
+        testContext.assertEquals(1, mailClient.getConnectionPool().connCount());
+        log.info("closing mail service");
+        mailClient.close().onComplete(testContext.asyncAssertSuccess());
+        // after using new connection pool, pool.close() will reset size to 0 directly
+        // but it won't close the SMTPConnections before current mail transaction is finished.
+        // it can be tested that the sendMail still succeeds.
+        testContext.assertEquals(0, mailClient.getConnectionPool().connCount());
+        async2.complete();
+      });
+    }));
   }
 }

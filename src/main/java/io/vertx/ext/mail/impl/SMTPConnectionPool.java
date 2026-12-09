@@ -180,7 +180,7 @@ public class SMTPConnectionPool {
     return getSMTPEndPoint().doClose()
       .flatMap(list -> {
         List<Future<Void>> futures = list.stream()
-          .map(connFuture -> connFuture.result().close())
+          .map(connFuture -> connFuture.transform(ar -> ar.succeeded() ? ar.result().close() : Future.succeededFuture()))
           .collect(Collectors.toList());
         return Future.all(futures);
       })
