@@ -40,7 +40,7 @@ public class MailClosedConnectionTest {
 
   private static final Logger log = LoggerFactory.getLogger(MailClosedConnectionTest.class);
 
-  Vertx vertx = Vertx.vertx();
+  Vertx vertx;
 
   @Test
   public void mailTest(TestContext context) {
@@ -91,6 +91,7 @@ public class MailClosedConnectionTest {
 
   @Before
   public void startSMTP() {
+    vertx = Vertx.vertx();
     wiser = new Wiser();
     wiser.setPort(1587);
     wiser.start();
@@ -98,8 +99,19 @@ public class MailClosedConnectionTest {
 
   @After
   public void stopSMTP() {
-    if (wiser != null) {
-      wiser.stop();
+    try {
+      if (wiser != null) {
+        wiser.stop();
+        wiser = null;
+      }
+    } finally {
+      if (vertx != null) {
+        try {
+          vertx.close().await();
+        } finally {
+          vertx = null;
+        }
+      }
     }
   }
 
