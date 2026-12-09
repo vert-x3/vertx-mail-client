@@ -18,13 +18,8 @@ package io.vertx.ext.mail.impl;
 import io.vertx.core.Future;
 import io.vertx.core.Promise;
 import io.vertx.core.internal.ContextInternal;
+import io.vertx.core.internal.pool.*;
 import io.vertx.core.net.NetClient;
-import io.vertx.core.internal.pool.ConnectResult;
-import io.vertx.core.internal.pool.DefaultConnectionPool;
-import io.vertx.core.internal.pool.Lease;
-import io.vertx.core.internal.pool.ConnectionPool;
-import io.vertx.core.internal.pool.PoolConnector;
-import io.vertx.core.internal.pool.PoolWaiter;
 import io.vertx.ext.mail.MailConfig;
 
 import java.time.Duration;
@@ -94,6 +89,15 @@ class SMTPEndPoint implements PoolConnector<SMTPConnection> {
 
   @Override
   public Future<ConnectResult<SMTPConnection>> connect(ContextInternal context, Listener listener) {
+    // NetClient binds the socket to the context that is current when connect() is invoked, and the
+    // pool may invoke this method from any thread. Connecting from the context the SMTPConnection
+    // will use keeps the socket handlers and the connection state on the same event loop.
+    Promise<ConnectResult<SMTPConnection>> promise = context.promise();
+    context.emit(v -> doConnect(context, listener).onComplete(promise));
+    return promise.future();
+  }
+
+  private Future<ConnectResult<SMTPConnection>> doConnect(ContextInternal context, Listener listener) {
     return netClient.connect(config.getPort(), config.getHostname())
       .map(conn -> {
         refCount.incrementAndGet();
