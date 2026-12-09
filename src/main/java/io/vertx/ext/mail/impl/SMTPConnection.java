@@ -20,8 +20,8 @@ import io.vertx.core.*;
 import io.vertx.core.internal.ContextInternal;
 import io.vertx.core.internal.logging.Logger;
 import io.vertx.core.internal.logging.LoggerFactory;
-import io.vertx.core.net.NetSocket;
 import io.vertx.core.internal.pool.Lease;
+import io.vertx.core.net.NetSocket;
 import io.vertx.ext.mail.MailConfig;
 
 import java.io.IOException;
@@ -413,7 +413,7 @@ public class SMTPConnection {
    *
    * @return the context
    */
-  Context getContext() {
+  public Context getContext() {
     return context;
   }
 
@@ -422,7 +422,7 @@ public class SMTPConnection {
    *
    * @return the underline NetSocket
    */
-  NetSocket getSocket() {
+  public NetSocket getSocket() {
     return ns;
   }
 
