@@ -78,7 +78,7 @@ public class MailWithDKIMSignTest extends SMTPTestWiser {
 
   private static final String HTML_BODY = "this is html text, \r\n <a href=\"http://vertx.io\">vertx.io</a>";
 
-  private final String IDENTITY = "f r;om@example.com";
+  private final String IDENTITY = "\"f r;om\"@example.com";
   private final DKIMSignOptions dkimOptionsBase = new DKIMSignOptions().setPrivateKey(privateKey)
     .setAuid(IDENTITY).setSdid("example.com").setSelector("lgao").setSignAlgo(DKIMSignAlgorithm.RSA_SHA256);
 
